@@ -81,11 +81,44 @@ Evidencias:
 
 ## Parte D · C07 · EXPLAIN PLAN frente al plan real
 1. Copia el predicado que delata el problema en el plan real y explica de dónde sale.
+
+V1:
+```
+filter(TO_NUMBER("CODIGO_POSTAL")=:B1)
+```
+
+Es debido a que :B1 es una variable de tipo NUMBER (Valor=30038) y la columna CODIGO_POSTAL está definida como VARCHAR2. Cuando se hace el bind de esta variable al campo de la base de datos, Oracle realiza una conversión implícita usando la función TO_NUMBER en esa columna. Esto evita el uso adecuado del índice IX_T6_PED_CP y genera un TABLE ACCESS FULL.
+V2:
+Se usa %TYPE para declarar la variable. Por esto tiene el mismo tipo que la columna CODIGO_POSTAL.
+```
+access("CODIGO_POSTAL"=:B1)
+```
+
+Ahora sí se puede usar el índice IX_T6_PED_CP generando un INDEX RANGE SCAN.
+Evidencias: 20261205T222229Z_C07_diagnosticar.txt, 20261205T223120Z_C07_solucionar.txt
+
 2. Lecturas y p95 de V1 y V2. ¿Por qué EXPLAIN PLAN no lo vio?
+
+En V1 tenemos 5.789 lecturas por búsqueda. El P95 de la Web es de 41,5 ms.
+En V2 se reduce a 3 lecturas por búsqueda. Su P95 es inferior a 1ms.
+Lo que ocurre es que en el primer caso se genera un TABLE ACCESS FULL y en el segundo utiliza el índice IX_T6_PED_CP haciendo un INDEX RANGE SCAN.
+EXPLAIN PLAN no detecta este problema porque sólo genera una predicción del plan de ejecución de la consulta. No ejecuta la consulta y no conoce el tipo y valor real de la variable bind. Para conocer el plan real de ejecución debemos usar DISPLAY_CURSOR. Allí podemos ver cómo se produce la conversión implícita y el acceso completo a la tabla.
+Evidencias: 20261205T223214Z_C07_validar.txt, 20261205T221520Z_C07_entender.txt
 
 ## Parte D · C08 · E-Rows frente a A-Rows
 1. Estimación y filas reales antes y después del grupo de columnas. ¿En qué línea del plan se separan por primera vez?
+
+Línea 3 (CLIENTE):
+- Antes de crear el grupo de columnas tenemos 3 filas estimadas y 50 reales. Tras crear el grupo de columnas, tenemos 50/50. Coinciden.
+Línea 1 (NESTED LOOPS):
+- Antes era 28/539 y ahora es 496/539. Por lo tanto la primera diferencia está en la línea 3.
+Evidencias: 20261205T232446Z_C08_diagnosticar.txt, 20261205T232750Z_C08_solucionar.txt, 20261205T232938Z_C08_validar.txt
+
 2. ¿Por qué el optimizador multiplicaba mal las dos selectividades?
+
+El optimizador asume que las columnas CIUDAD y COMUNIDAD son independientes y realiza el producto de las selectividades como si no existiese ninguna relación entre ellas. Sin embargo, cada ciudad pertenece a una sola comunidad, por lo que existe una relación entre estas dos columnas.
+Como no tiene esta información, estaba realizando una estimación inferior al verdadero número de filas. Al crear el grupo de columnas podemos capturar todas las diferentes combinaciones de estos dos campos mejorando así las estimaciones del optimizador.
+Evidencias: 20261205T232300Z_C08_entender.txt, 20261205T233016Z_C08_observar.txt
 
 ## Parte E · C12 · Estadísticas obsoletas
 1. Filas según las estadísticas y reales; método de unión y lecturas antes y después.

@@ -1,0 +1,10 @@
+== EVIDENCIA alumno=E055 hora=2026-12-05T22:30:12Z origen=t6/top
+== EVIDENCIA contenedor=6ec1054a2ab4 dbid=1509902213 arranque=2026-12-05T16:47:29 scn=7242278
+== Top 5 sentencias por elapsed (filtro: t6_cp) ==
+
+SQL_ID         PLAN_HASH       EJEC SEG_TOTAL    MS_EJEC  GETS_EJEC FILAS_EJEC TEXTO
+------------- ---------- ---------- --------- ---------- ---------- ---------- ------------------------------------------
+0dbx7196jdajy 2571571058         40       1.7       41.9       5789          1 SELECT /*+ t6_cp_v1 */ COUNT(*), SUM(IMPOR
+8rq3xvn3sr1an 2694009690          1       0.2      219.4       5377         41 SELECT plan_table_output FROM TABLE(DBMS_X
+cs4tmp9w0wnyj  903671040          1       0.0       46.2         12          1 SELECT sql_id, plan_hash_value, executions
+-- Siguiente paso: «t6 plan SQL_ID» para ver el plan real de la que más pesa.

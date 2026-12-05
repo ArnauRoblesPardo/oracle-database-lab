@@ -11,8 +11,26 @@ CÓMO SE RELLENA
 
 ## Parte B · C01 · Más sesiones no es más rendimiento
 1. ¿Cuántas llamadas por segundo y qué p95 tuviste con 1, 2 y 8 sesiones? ¿Qué número de sesiones recomiendas y por qué?
+
+En 1 sesión logramos rendimientos de 7,7 Llamadas/S. Tiempo P95 de 134.2ms.
+Al aumentar a 2 sesiones logramos 15.6 Llamadas/S. El tiempo P95 se mantiene casi igual (130 ms).
+Aumentamos a 8 sesiones y mantenemos prácticamente el mismo número de llamadas/s (15.5) que con 2 sesiones. Sin embargo el tiempo P95 aumenta considerablemente hasta 1 027 ms.
+De 2 a 8 sesiones no hay ganancia alguna (trabajo), sólo espera. Se recomienda mantener Pool=2 Sesiones (igual al valor de CPU_COUNT ). Este es el máximo número de sesiones concurrentes que puede trabajar en esta base.
+Evidencia: 20261205T190520Z_C01_entender.txt, 20261205T191432Z_C01_validar.txt.
+
 2. ¿Qué evento domina con 8 sesiones y qué significa en Oracle Free?
+
+Resmgr:cpu quantum el mayor número de muestras con 8 sesiones. De ASH hay 238 muestras (73,9%) frente a 84 muestras en CPU (26,1%). Con un AAS de 7,8 cuando CPU_COUNT=2, tenemos casi 4 sesiones activas por CPU. Este evento nos indica que la sesión está esperando ser asignada un quantum de CPU, esta asignación la hace el Resource Manager. En este caso particular estamos en modo Oracle Free, por lo cual el límite de 2 CPU lo establece el Resource Manager. Casi 3/4 del tiempo durante la hora punta no corresponde a trabajo, sino a espera en cola.
+(Evidencia: 20261205T190814Z_C01_diagnosticar.txt )
+
 3. Comprueba la ley de Little (N = X · R) con tus tres medidas.
+
+Multiplicamos el Throughput (en number of sessions) por la Latency Media en segundos:
+1 sesión: 7,7 0,127 ≈ 1,0
+2 sesiones: 15,6 0,127≈ 2,0
+8 sesiones: 15,5 0,504≈ 7,8
+Como el resultado coincide con el número de sesiones estamos cumpliendo con esta Ley. En este caso la tanda de 8 sesiones muestra la lección. Cuando la CPU está saturada no podemos aumentar más el valor de X (15,5). Si queremos aumentar N sólo podemos incrementar R (latencia percibida por cada usuario).
+(Evidencia: 20261205T191821Z_C01_observar.txt)
 
 ## Parte C · C03 · Literales y análisis completos
 1. Análisis completos y tiempo con literales, con variables de enlace y con CURSOR_SHARING = FORCE (tus cifras).

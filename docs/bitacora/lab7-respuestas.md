@@ -34,11 +34,50 @@ Como el resultado coincide con el número de sesiones estamos cumpliendo con est
 
 ## Parte C · C03 · Literales y análisis completos
 1. Análisis completos y tiempo con literales, con variables de enlace y con CURSOR_SHARING = FORCE (tus cifras).
+
+Hard Parses cercanos al 1 por llamada (5047 para 5000). El 86% del tiempo de sesión está destinado al análisis (C03_diagnosticar).
+VARIABLES DE ENLACE:
+Hard Parses reducido a 31. Tiempo reducido a 120ms (aproximadamente 24 veces menos que con LITERALES). En Shared Pool sólo queda 1 Cursor frente a unos 4000 (un solo uso) (C03_validar)
+CURSOR_SHARING=FORCE:
+Hard Parses son igual que con Variables de enlace (31). Tiempo ligeramente superior al caso BIND (170ms) (C03_observar).
+
 2. ¿Por qué FORCE es un puente y no la solución? ¿Qué ve el DBA en V$SQL que lo delata (FORCE_MATCHING_SIGNATURE)?
+
+El DBA está aplicando FORCE para cambiar los literales de la consulta por variables del sistema (SYS_B_0). Esto soluciona momentáneamente el problema, pero tiene algunas limitaciones:
+Cambia todos los literales de la consulta. Incluye aquellos que contenían información relevante para el optimizador (ejemplo valores con diferentes selectividades). Esto puede provocar un empeoramiento del plan de ejecución respecto al que tenía antes de esta medida.
+
+Esconde el problema. La aplicación sigue haciendo concatenación de literales.
+Solución correcta: Arreglo de la Aplicación para usar bind variables. Retirar el FORCE una vez este cambio haya sido implementado.
+
+Señales en V$SQL:
+- Muestra muchos SQL_ID diferentes. Cada uno con una sola ejecución. Y sólo varía en el valor del literal. Todos están agrupados bajo la misma FORCE_MATCHING_SIGNATURE.
+La firma era 1.4573E+19 y reunía 3968 cursores (ver esto manualmente para hacer diagnóstico). El Kit reportó 3926 SQL_ID dentro de esa firma.
 
 ## Parte C · C04 · El informe que se desborda a TEMP
 1. Bloques de TEMP, tipo de pasada y tiempo del informe antes y después. ¿Qué hacía el disparador de logon?
+
+Antes de resolver el problema:
+
+Estaba usando la configuración LEGADO. En este caso se escribieron y leyeron 6.294 bloques de TEMP (49,2MB). Para hacer la ordenación completa requería 52,6MB, pero sólo tenía disponible aproximadamente 1MB (1.032KB), entonces se producía un desborde hacia el TEMP y se realizaban 2 pasadas (2 PASSES).
+Después de habilitar la gestión automática de PGA:
+Se tiene suficiente memoria para realizar la ordenación completa. Se realiza en memoria (OPTIMAL) y no utiliza el TEMP. También el TOP 100 se realiza en memoria (no usa TEMP)
+Tiempo de ejecución antes y después:
+Antes (con LEGADO – 1.000.000 filas): 1.750 ms.
+Después (AUTO Completo – 1.000.000 filas): 570 ms.
+Después (AUTO TOP 100 – 100 filas): 70 ms.
+Disparador del logon T6.C04_LEGADO está habilitado. Está asociado al evento de LOGON del esquema T6_INF. Ejecuta dos sentencias ALTER SESSION:
+ALTER SESSION SET workarea_size_policy = MANUAL; ALTER SESSION SET sort_area_size = 1048576;
+Esto inhabilita la gestión automática de PGA y limita el tamaño del área de ordenación a 1MB. Al eliminar este disparador se soluciona el problema.
+Evidencia:
+20261205T205145Z_C04_provocar.txt 20261205T205216Z_C04_entender.txt 20261205T211831Z_C04_diagnosticar.txt 20261205T212029Z_C04_solucionar.txt
+
 2. ¿Por qué el TOP 100 cabe en memoria y el informe completo no?
+
+Para el Top 100 basta con seleccionar y ordenar 100 filas. Por esto sólo requiere una pequeña cantidad de memoria (óptimo 0,0MB). Se realiza en modo OPTIMAL. Lee el millón de filas, pero descartando aquellas que no forman parte de las 100 más altas. Por eso cabe en memoria.
+Para el reporte completo hay que ordenar 1.000.000 filas y requiere 52,6 MB. Antes, con la configuración LEGADO sólo había disponible aproximadamente 1MB (1.032KB). Por esta razón se necesitaba usar TEMP y realizar 2 pasadas (2 PASSES).
+Una vez eliminado el disparador y volviendo a tener gestión automática de PGA, hay suficiente memoria (óptimo estimado 67,8MB) para realizar el reporte completo en memoria (OPTIMAL). Además, el TOP 100 aparece en el plan de ejecución como SORT ORDER BY STOPKEY porque sólo necesita mantener las 100 filas solicitadas.
+Evidencias:
+20261205T211831Z_C04_diagnosticar.txt 20261205T212529Z_C04_validar.txt 20261205T212545Z_C04_observar.txt
 
 ## Parte D · C07 · EXPLAIN PLAN frente al plan real
 1. Copia el predicado que delata el problema en el plan real y explica de dónde sale.

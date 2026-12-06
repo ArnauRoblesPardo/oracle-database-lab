@@ -122,15 +122,55 @@ Evidencias: 20261205T232300Z_C08_entender.txt, 20261205T233016Z_C08_observar.txt
 
 ## Parte E · C12 · Estadísticas obsoletas
 1. Filas según las estadísticas y reales; método de unión y lecturas antes y después.
+
+Estadísticas anteriores: estimaba 100 filas. Filas reales: 200.100. En este caso las estadísticas estaban obsoletas (STALE=YES) por haber realizado 200.000 inserciones desde la última vez que fueron recolectadas. Se estaba usando tipo de JOIN NESTED LOOPS, dando lugar a 212.396 lecturas.
+Tras actualizar las estadísticas:
+La estimación ahora coincide con las filas reales (200.100). Ya no están obsoletas (STALE=NO). Cambia el tipo de JOIN a HASH JOIN y el número de lecturas del reporte pasa a ser de 6.485.
+Evidencias: 20261205T235849Z_C12_entender.txt, 20261206T000029Z_C12_diagnosticar.txt, 20261206T000133Z_C12_solucionar.txt, 20261206T000404Z_C12_validar.txt
+
 2. ¿Por qué la tarea automática no lo habría arreglado a tiempo? ¿Quién debe recoger y cuándo?
+
+Esta tarea sólo recolecta estadísticas durante las ventanas de mantenimiento. Si el proceso de carga de datos ha terminado a las 3:00 horas, puede llegar a ser demasiado tarde para realizar esta actualización de estadísticas mediante la tarea programada.
+Por ello es necesario que el propio proceso de carga realice esta recolección de estadísticas al finalizar su ejecución. Esto se hace ejecutando el comando GATHER_TABLE_STATS dentro del propio trabajo (como se describe en el Runbook RB-2). Debemos hacerlo justo tras finalizar el proceso de carga de datos, no esperar a la siguiente ventana de mantenimiento.
+Evidencias: 20261206T000929Z_C12_observar.txt
 
 ## Parte E · C13 · El ciclo de estadísticas con red
 1. Describe el ciclo que seguiste (pendientes, probar, publicar, restaurar, bloquear) con la vista que comprueba cada paso.
+
+Verificación de que las estadísticas están obsoletas: DBA_TAB_STATISTICS y DBA_TAB_MODIFICATIONS.
+Teníamos 135.300 modificaciones. STALE=YES. ESTADO no tiene histograma. Estimación de 250.000 filas.
+Recogida de estadísticas sin publicarlas (PUBLISH=FALSE). Creando histograma sobre el campo ESTADO. Verificación de las estadísticas pendientes a través de DBA_TAB_PENDING_STATS. Allí vemos las nuevas estadísticas pendientes de ser publicadas.
+Prueba de estas nuevas estadísticas en una sesión activando el parámetro optimizer_use_pending_statistics = TRUE. Usamos EXPLAIN PLAN para ver la estimación del número de filas a través de la tabla PLAN_TABLE. Resultado obtenido: 185.300 filas estimadas. Coincide con el valor real.
+Publicación de las estadísticas pendientes. PUBLISH_PENDING_STATS. Parámetro PUBLISH=TRUE. Verificación a través de DBA_TAB_STATISTICS y DBA_TAB_COL_STATISTICS. STALE=NO. No quedan estadísticas pendientes. ESTADO tiene histograma de frecuencia (FREQUENCY).
+Restauración de las estadísticas a un momento anterior. Uso del comando RESTORE_TABLE_STATS. Verificación del historial de estadísticas a través de DBA_TAB_STATS_HISTORY. Mostraba 3 versiones. Tiempo de retención de 31 días. El histograma siguió siendo FREQUENCY porque la versión de hace 1 minuto ya era la publicada (observar se lanzó más de un minuto después de publicar).
+Bloqueo de las estadísticas. Comando LOCK_TABLE_STATS. Verificación del estado del bloqueo a través de DBA_TAB_STATISTICS.STATTYPE_LOCKED. Devuelve el valor ALL.
+Evidencias: 20261206T001931Z_C13_entender.txt, 20261206T002035Z_C13_diagnosticar.txt, 20261206T002200Z_C13_solucionar.txt, 20261206T002307Z_C13_validar.txt, 20261206T002433Z_C13_observar.txt
+
 2. ¿Qué error obtuviste al recoger sobre estadísticas bloqueadas y cómo se recoge si de verdad hace falta?
+
+Error producido: ORA-20005: object statistics are locked (stattype = ALL).
+¿Cómo se recogen en este caso? Si realmente tenemos necesidad de hacerlo podemos optar por:
+Opción 1: Desbloquear previamente las estadísticas con UNLOCK_TABLE_STATS e iniciar el proceso de recopilación.
+Opción 2: Utilizar force=>TRUE para forzar la recopilación aunque estén bloqueadas.
+En ambos casos tenemos que tomar esta decisión de forma consciente, dado que estando bloqueadas evitamos modificaciones no deseadas sobre las mismas.
+Evidencias: 20261206T002433Z_C13_observar.txt
 
 ## Parte E · C14 · El índice invisible
 1. Lecturas por apertura del panel antes y después. ¿Cómo probaste el índice sin que lo viera nadie más?
+
+Antes de crear el índice teníamos un total de 5.813 lecturas lógicas al abrir el panel y tardaba 14,1 ms. Usando un TABLE ACCESS FULL contra 1.000.000 de pedidos.
+Tras crear el índice (invisible) y hacerlo visible, tenemos ahora sólo 23 lecturas lógicas y tarda 0,2 ms.
+Como no quería que afectase a otras sesiones, creamos el índice como invisible. Posteriormente activamos la opción optimizer_use_invisible_indexes = TRUE sólo para nuestra sesión. De esta forma hemos podido comprobar que nuestra sesión está usando el INDEX RANGE SCAN, mientras que el resto de sesiones continúan usando el TABLE ACCESS FULL.
+Evidencias: 20261206T014139Z_C14_provocar.txt, 20261206T014146Z_C14_entender.txt, 20261206T014151Z_C14_diagnosticar.txt, 20261206T014228Z_C14_solucionar.txt, 20261206T014332Z_C14_validar.txt
+
 2. Redo con el índice INVISIBLE y VISIBLE: ¿qué demuestra?
+
+Sin índice: 8.998 KB.
+Con índice Invisible: 10.189 KB.
+Con índice Visible: 10.189 KB.
+Demostración de que aunque un índice esté invisible, al modificar los datos del objeto también genera redo y requiere de mantenimiento. Esto no quiere decir que no se mantenga, simplemente el optimizador no lo va a utilizar normalmente.
+Por otro lado, la marcha atrás es inmediata. Basta con ejecutar ALTER INDEX ... INVISIBLE para volver a tenerlo invisible. No hace falta realizar ninguna reconstrucción del índice.
+Evidencias: 20261206T014338Z_C14_observar.txt
 
 ## Parte F · C17 · INC-604 con AWR, ASH y ADDM
 1. SLI y SLO; p95 antes y después; instantáneas AWR que usaste.

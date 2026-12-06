@@ -1,0 +1,31 @@
+== EVIDENCIA alumno=E055 hora=2026-12-06T15:51:47Z origen=t6/salud
+== EVIDENCIA contenedor=6ec1054a2ab4 dbid=1509902213 arranque=2026-12-06T15:51:08 scn=8321725
+== 1 · Carga frente a capacidad: AAS por minuto (V$CON_SYSMETRIC_HISTORY) y CPU_COUNT ==
+== 2 · En qué se va el tiempo (ASH, muestras de 1 s de sesiones activas de esta PDB) ==
+
+WAIT_CLASS     EVENTO                                     MUESTRAS    PCT
+-------------- ---------------------------------------- ---------- ------
+CPU            ON CPU                                           40   81.6
+User I/O       db file sequential read                           4    8.2
+Scheduler      resmgr:cpu quantum                                4    8.2
+User I/O       local write wait                                  1    2.0
+== 3 · Quién lo consume: SQL_ID y módulo con más muestras ==
+
+SQL_ID        MODULE           ACTION           MUESTRAS    PCT TEXTO
+------------- ---------------- -------------- ---------- ------ --------------------------------------------
+9zpfyk0w1vxh4 DBMS_SCHEDULER   ORA$AT_OS_OPT_          4    8.2
+                               SY_244
+
+3xjw1ncw5vh27 DBMS_SCHEDULER   ORA$AT_SA_SPC_          2    4.1
+                               SY_245
+
+b6usrg82hwsa3 DBMS_SCHEDULER   ORA$AT_OS_OPT_          2    4.1 call dbms_stats.gather_database_stats_job_pr
+                               SY_244
+
+f6w8rqdkx0bnv dbms_stats: gath "SYS"."X$DNFS_          1    2.0 SELECT * FROM ( SELECT /*+ ordered use_nl(o
+              er table stats   FILES"
+
+f6w8rqdkx0bnv dbms_stats: gath "SYS"."X$KNGFL          1    2.0 SELECT * FROM ( SELECT /*+ ordered use_nl(o
+              er table stats   E"
+
+-- Siguiente paso: con el SQL_ID de arriba, «t6 plan SQL_ID» (playbook PB-2). Con esperas de una sola clase, PB-1 rama 2.

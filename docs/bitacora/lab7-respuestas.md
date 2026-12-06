@@ -174,11 +174,50 @@ Evidencias: 20261206T014338Z_C14_observar.txt
 
 ## Parte F · C17 · INC-604 con AWR, ASH y ADDM
 1. SLI y SLO; p95 antes y después; instantáneas AWR que usaste.
+
+SLI: P95 de la búsqueda por CP.
+SLO definido: Debe ser menor a 20 ms.
+Antes de la solución: 50,1ms (no cumple con el SLO).
+Después de aplicar la solución: 0,47ms (cumple con el SLO)
+Adicionalmente con la misma carga el sistema soporta ahora 34.163 búsquedas contra las 6.246 anteriores.
+Instantáneas AWR utilizadas:
+V1: Instantáneas 119 y 120. Tiempo analizado: entre 15:56:58 y 15:58:59.
+V2: instantáneas creadas durante la fase de validación.
+Evidencias: 20261206T155900Z_C17_provocar.txt, 20261206T160025Z_C17_entender.txt, 20261206T161104Z_C17_validar.txt
+
 2. ¿Qué dijeron ASH, AWR y ADDM, y qué no podían decirte? ¿Cuál fue el ÚNICO cambio?
+
+ASH muestra que hay 277 muestras en estado ON CPU y 14 en resmgr:cpu quantum de la sentencia con SQL_ID 0dbx7196jdajy.
+AWR muestra que el SQL más importante tiene 6.194 ejecuciones, un tiempo promedio de 43,3 ms y realiza 5.387 lecturas por ejecución. El ADDM indica que este Top SQL representa un 100% de la actividad del sistema y recomienda usar SQL Tuning Advisor.
+Con esta información pudimos determinar cuál era el SQL responsable y el impacto que estaba teniendo. Sin embargo no nos dicen la razón exacta de ese comportamiento. Para conocerla tuvimos que ver el plan de ejecución real del SQL, donde vemos que está realizando un TABLE ACCESS FULL y además existe una conversión implícita debido a que se usa una variable de tipo NUMBER para una columna de tipo VARCHAR2. Esta conversión se ve reflejada en la línea TO_NUMBER("CODIGO_POSTAL")=:B1.
+Único cambio realizado:
+Usamos la V2 del procedimiento, que define el parámetro P_CP como VARCHAR2 para que coincida con el tipo de dato de la columna. Esto permitió a Oracle hacer uso del índice IX_T6_PED_CP mediante un INDEX RANGE SCAN.
+Como resultado, redujo las lecturas de 5.387 a 3 por ejecución y redujo el tiempo de 43,3 ms a 0,11 ms.
+Evidencias: 20261206T160243Z_C17_diagnosticar.txt, 20261206T160607Z_C17_solucionar.txt, 20261206T161714Z_C17_observar.txt
+
 
 ## Parte F · C18 · SQL Plan Management
 1. PLAN_HASH_VALUE y lecturas del lunes, del martes y con la línea base.
+
+Lunes (Histograma activado) Plan utilizado: 1767728868 (INDEX RANGE SCAN IX_T6_PED_ESTADO) Nº de lecturas por ejecución: 221. Tiempo de Ejecución : 3,4 ms.
+Martes (Sin Histograma activado):
+Plan utilizado: 2571571058 (TABLE ACCESS FULL).
+Nº de lecturas por ejecución: 5.788.
+Tiempo de Ejecución : 16,3 ms.
+Línea Base SPM:
+Volvió a usar el plan 1767728868.
+Nº de lecturas por ejecución: 215.
+Tiempo de Ejecución: 9,5 ms.
+Evidencias: 20261206T163429Z_C18_provocar.txt, 20261206T163504Z_C18_entender.txt, 20261206T163758Z_C18_solucionar.txt, 20261206T163907Z_C18_validar.txt
+
 2. ¿Qué hizo la evolución con el plan nuevo y por qué? ¿Qué queda pendiente para que no vuelva a pasar?
+
+En este caso el plan TABLE ACCESS FULL fue capturado de forma AUTO-CAPTURE, y no fue aceptado. La evolución realizó el test entre ambos planes y rechaza este nuevo plan al no cumplir el criterio de mejora (failed the benefit criterion). Es decir, este nuevo plan resultaba ser aproximadamente 0,12 veces peor que el anterior.
+Gracias a la línea base SPM hemos podido seguir manteniendo el plan anterior, que utiliza el índice y tiene menos nº de lecturas.
+Pendiente:
+Corregir la causa que provocó el cambio de plan. En este caso estaba configurada la preferencia METHOD_OPT SIZE 1, que suprime el histograma. Para evitar esta situación debemos realizar la recolección de estadísticas incluyendo el histograma, siguiendo el proceso de red indicado en el caso C13 (RunBook RB-2).
+Evidencias: 20261206T163625Z_C18_diagnosticar.txt, 20261206T164427Z_C18_observar.txt
+
 
 ## Parte G · Incidente 1 · INC-6NN
 - **Síntoma (con números):**

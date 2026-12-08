@@ -219,29 +219,47 @@ Corregir la causa que provocó el cambio de plan. En este caso estaba configurad
 Evidencias: 20261206T163625Z_C18_diagnosticar.txt, 20261206T164427Z_C18_observar.txt
 
 
-## Parte G · Incidente 1 · INC-6NN
+## Parte G · Incidente 1 · INC-606
 - **Síntoma (con números):**
+ En V2 hay un problema de performance al hacer búsqueda por CP. No hay despliegue. Tiene 5873 lecturas y tarda 16.9ms por ejecución. En C17 sólo son 3 lecturas.
 - **Playbook y pasos seguidos (herramientas y vistas):**
+ PB-2. `incidente INC-606 verificar`: 3 comprobaciones en FALLO. `t6 top 5 gets t6_cp`: la V2 usa el plan 2571571058 con 5873 lecturas. `t6 plan 53mx77snb43uw`: en AWR aparece el mismo SQL_ID con 2 planes diferentes: 2982358210 (3 lecturas) y 2571571058 (5873 lecturas). `t6 indices PEDIDO`: IX_T6_PED_CP está VALID pero INVISIBLE.
 - **Causa raíz:**
+ Se hizo invisible este índice. Está presente y siendo mantenido, pero no es tomado en cuenta por el optimizador. Por eso la V2 realiza full table scan.
 - **Arreglo aplicado (órdenes exactas) y por qué ese:**
+ `ALTER INDEX t6.ix_t6_ped_cp VISIBLE;` (RB-3). Es el menor esfuerzo posible para resolverlo. Como estaba en estado VALID no es necesario reconstruirlo ni crear uno nuevo.
 - **Verificación (archivo de evidencia con todo OK):**
+ Resultado: Todo OK. El índice está VALID y VISIBLE. La V2 utiliza el índice (9 lecturas por búsqueda). Archivo de evidencia: 20261208T134204Z_INC-606_verificar.txt (rotura: 20261206T184012Z_INC-606_romper.txt; verificación antes del arreglo: 20261206T184036Z_INC-606_verificar.txt).
 - **Prevención (qué evitaría que se repita):**
+ Que cambios de visibilidad de índices sigan el proceso RB-3 (invisible->probar->medir), y estén documentados. Además monitorear su estado y uso (con la herramienta t6 indices o la vista DBA_INDEX_USAGE) para evitar esto nuevamente.
 
-## Parte G · Incidente 2 · INC-6NN
+## Parte G · Incidente 2 · INC-608
 - **Síntoma (con números):**
+ Al realizar un reporte de pedidos donde el estado = 'D', está leyendo toda la tabla. Esta situación ocurre luego de hacer la recolección nocturna. Se estima 250 000 filas cuando realmente hay 27 944 filas.
 - **Playbook y pasos seguidos (herramientas y vistas):**
+ PB-3. `incidente INC-608 verificar`: 3 comprobaciones en FALLO. `t6 estad PEDIDO`: ESTADO tiene 4 valores diferentes. Histogram NONE. Densidad=0.25. Tiempo de recolección: 13:51:43. Preferencia METHOD_OPT= FOR ALL COLUMNS SIZE 1. PUBLISH=TRUE.
 - **Causa raíz:**
+ En la tabla PEDIDO la preferencia METHOD_OPT está definida para SIZE 1. Esto provoca que al realizar la recolección de estadísticas, se borra el histograma del campo ESTADO. Al no tener este histograma, el optimizador realiza una estimación de ¼ de la tabla para cualquier valor del campo ESTADO.
 - **Arreglo aplicado (órdenes exactas) y por qué ese:**
-- **Verificación (archivo de evidencia con todo OK):**
+ RB-2: `SET_TABLE_PREFS … METHOD_OPT ... 'FOR ALL COLUMNS SIZE 1 FOR COLUMNS ESTADO SIZE 254'` (causa del problema). PUBLISH=FALSE. Luego ejecutar GATHER_TABLE_STATS. Probar la nueva configuración dentro de una sesión con parámetro optimizer_use_pending_statistics = TRUE. Posteriormente ejecutar PUBLISH_PENDING_STATS. Finalmente establecer nuevamente PUBLISH=TRUE. Corregimos esta preferencia porque si sólo hiciésemos la recolección de estadísticas, la próxima recolección nocturna volvería a provocar este mismo problema.
+- **Verificación (archivo de evidencia con todo OK):** 
+4 OK (20261208T142553Z_INC-608_verificar.txt). Antes del arreglo: 20261208T135145Z_INC-608_romper.txt y 20261208T135154Z_INC-608_verificar.txt (3 FALLO).
 - **Prevención (qué evitaría que se repita):**
+ Revisar y aprobar antes cualquier cambio en las preferencias de estadísticas (como METHOD_OPT = 'FOR ALL COLUMNS SIZE 1' en PEDIDO), comprobando si alguna columna importante necesita histograma. Después de cada recogida nocturna, comprobar en DBA_TAB_COL_STATISTICS que ESTADO conserva su histograma (HISTOGRAM distinto de NONE).
 
-## Parte G · Incidente 3 · INC-6NN
+## Parte G · Incidente 3 · INC-612
 - **Síntoma (con números):**
+ Tiempo de respuesta para recuperar una contraseña olvidada vía e-mail estaba entre 11 y 60 ms. Esto generaba un incremento de CPU. Para obtener una sola fila hacía 1.206 bloques de lectura.
 - **Playbook y pasos seguidos (herramientas y vistas):**
-- **Causa raíz:**
+ PB-5. 1) `incidente INC-612 verificar` → resultado: 3 FALLO. 2) `t6 top 5 cpu email` → identificamos el SQL_ID de la consulta problemática: dwfqpk5kmhb5y. 3) `t6 plan dwfqpk5kmhb5y` → el plan de ejecución mostraba un TABLE ACCESS FULL con el filtro `filter(UPPER("EMAIL")=...)`. 4) `t6 indices CLIENTE` → mostraba un índice llamado IX_T6_CLI_EMAIL sobre la columna EMAIL. No existía ningún índice sobre la función UPPER(EMAIL).
+- **Causa raíz:** 
+En este caso se está usando la función UPPER() sobre la columna EMAIL. El índice normal sobre esa columna no era útil para optimizar esta consulta. Sin embargo, existe otro tipo de índice que puede ser usado en este caso (basado en la función), pero fue eliminado porque parecía no estar siendo utilizado.
 - **Arreglo aplicado (órdenes exactas) y por qué ese:**
+ Creación del nuevo índice basado en función UPPER(EMAIL) (RB-3). 1) Se crea el índice como invisible: `CREATE INDEX t6.ix_t6_cli_email_upper ON t6.cliente (UPPER(email)) INVISIBLE ONLINE TABLESPACE tbs_t6;` 2) Se activa sólo en nuestra sesión: `ALTER SESSION SET optimizer_use_invisible_indexes = TRUE;` 3) Se realiza un EXPLAIN PLAN para verificar que está utilizando el índice: con el índice todavía invisible pero habilitado sólo en esta sesión, el plan ya lo utiliza (INDEX RANGE SCAN de IX_T6_CLI_EMAIL_UPPER). Después se vuelve a dejar la sesión como estaba: `ALTER SESSION SET optimizer_use_invisible_indexes = FALSE;` 4) Una vez confirmado que funciona bien, se hace visible el índice: `ALTER INDEX t6.ix_t6_cli_email_upper VISIBLE;` Se hizo invisible inicialmente para poder realizar pruebas sin afectar a otros usuarios. Posteriormente se hizo visible tras confirmar que funcionaba correctamente.
 - **Verificación (archivo de evidencia con todo OK):**
+ Al final tuvo 4 OK. Archivo de verificación: 20261208T171114Z_INC-612_verificar.txt. Anteriormente tuvo 3 FALLO en la primera verificación. Archivos correspondientes: 20261208T170337Z_INC-612_romper.txt y 20261208T170348Z_INC-612_verificar.txt.
 - **Prevención (qué evitaría que se repita):**
+ Si quiero eliminar algún índice que parece no estar siendo utilizado, primero lo marcaría como INVISIBLE (ALTER INDEX ... INVISIBLE) y observaría su uso durante varias semanas en DBA_INDEX_USAGE. De esta forma, si alguna consulta requiere utilizarlo, puedo volver a habilitarlo rápidamente. Por otra parte, debería revisar aquellas consultas que están haciendo uso de funciones sobre determinadas columnas (como UPPER(EMAIL) en este caso), porque un índice normal sobre la columna no va a ser útil para optimizarlas; en ese caso crearía un índice basado en dicha función como INVISIBLE y, una vez probado, lo pasaría a VISIBLE. Con esta medida evito eliminar índices que puedan ser necesarios para una consulta importante.
 
 ## Parte H · Reflexión
 1. De todo el laboratorio, ¿qué cambio dio más mejora por menos riesgo? Justifícalo con tus números.

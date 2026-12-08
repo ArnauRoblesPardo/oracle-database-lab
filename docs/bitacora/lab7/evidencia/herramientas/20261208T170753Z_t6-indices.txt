@@ -1,0 +1,24 @@
+== EVIDENCIA alumno=E055 hora=2026-12-08T17:07:53Z origen=t6/indices
+== EVIDENCIA contenedor=6ec1054a2ab4 dbid=1509902213 arranque=2026-12-06T15:51:08 scn=8366687
+== 1 · Índices de T6.CLIENTE ==
+
+INDEX_NAME           COLUMNAS                       STATUS     VISIBLE   LEAF_BLOCKS DISTINCT_KEYS CLUSTERING_FACTOR CF PARECE
+-------------------- ------------------------------ ---------- --------- ----------- ------------- ----------------- ------------
+IX_T6_CLI_CIUDAD     CIUDAD                         VALID      VISIBLE           307          2001             99996 A FILAS
+IX_T6_CLI_EMAIL      EMAIL                          VALID      VISIBLE           516         99328             19969 INTERMEDIO
+PK_T6_CLIENTE        ID_CLIENTE                     VALID      VISIBLE           208        100000              1202 A BLOQUES
+== 2 · Redundancia: índices cuyas columnas son el principio de otro índice ==
+== 3 · Uso registrado (DBA_INDEX_USAGE) ==
+== 4 · Selectividad de cada columna (1/distintos) ==
+
+COLUMN_NAME      NUM_DISTINCT PCT_POR_VALOR HISTOGRAM
+---------------- ------------ ------------- ---------------
+ID_CLIENTE             100000          .001 NONE
+DNI                     99440          .001 NONE
+EMAIL                   99328          .001 NONE
+CIUDAD                   2001           .05 NONE
+FECHA_ALTA               1095         .0913 NONE
+COMUNIDAD                  18        5.5556 NONE
+NOMBRE                      5            20 NONE
+PAIS                        2            50 NONE
+APELLIDOS                   2            50 NONE

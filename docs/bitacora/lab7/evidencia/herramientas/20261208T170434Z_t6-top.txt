@@ -1,0 +1,12 @@
+== EVIDENCIA alumno=E055 hora=2026-12-08T17:04:34Z origen=t6/top
+== EVIDENCIA contenedor=6ec1054a2ab4 dbid=1509902213 arranque=2026-12-06T15:51:08 scn=8366506
+== Top 5 sentencias por cpu (filtro: -) ==
+
+SQL_ID         PLAN_HASH       EJEC SEG_TOTAL    MS_EJEC  GETS_EJEC FILAS_EJEC TEXTO
+------------- ---------- ---------- --------- ---------- ---------- ---------- ------------------------------------------
+9bd61v53p81sk          0          8       0.7       86.7       4145          1 begin prvt_hdm.auto_execute( :dbid , :inst
+00t1jxa7jzjh8          0       1112       0.6        0.6          5          1 declare active_pid NUMBER; active_part_rc
+0sbbcuruzd66f 2239883476      50051       0.4        0.0          3          1 select /*+ rule */ bucket_cnt, row_cnt, ca
+a4gww0vsbt5gh  413532705       1112       0.1        0.1          2          1 SELECT NVL(MAX(PARTITION_ID), 0) FROM COMM
+1wrxv51auu7d7          0          1       0.2      232.0       8223          1 INSERT INTO AUDSYS.AUD$UNIFIED (AUDIT_TYPE
+-- Siguiente paso: «t6 plan SQL_ID» para ver el plan real de la que más pesa.

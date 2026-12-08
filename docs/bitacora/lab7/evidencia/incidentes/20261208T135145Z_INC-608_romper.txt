@@ -1,0 +1,7 @@
+== EVIDENCIA alumno=E055 hora=2026-12-08T13:51:45Z origen=t6/INC-608_romper
+== EVIDENCIA contenedor=6ec1054a2ab4 dbid=1509902213 arranque=2026-12-06T15:51:08 scn=8357726
+== INC-608 · romper · alumno E055 · semilla 55
+
+Session altered.
+
+Roto: el informe de pedidos por estado de la mañana ya no es el de ayer.

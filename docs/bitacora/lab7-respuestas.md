@@ -263,4 +263,10 @@ En este caso se está usando la función UPPER() sobre la columna EMAIL. El índ
 
 ## Parte H · Reflexión
 1. De todo el laboratorio, ¿qué cambio dio más mejora por menos riesgo? Justifícalo con tus números.
+
+En mi opinión el cambio que tuvo mayor relación calidad-riesgo fue el realizado en C07/C17. Se cambió el tipo de dato de la variable de la búsqueda por código postal para que coincidiera con el de la columna. Como resultado se redujo el número de lecturas por ejecución de 5.387 a 3, el P95 pasó de 50,1ms a 0,47ms y aumentó su capacidad a 34.163 búsquedas frente a las 6.246 anteriores. Adicionalmente este cambio presentó menor riesgo ya que sólo fue necesario modificar la aplicación sin requerir cambiar la base de datos. Esto hace que sea la opción más eficiente para obtener una gran mejora sin tener que hacer modificaciones complejas a la infraestructura.
+Evidencias: 20261206T161104Z_C17_validar.txt, 20261206T161714Z_C17_observar.txt
+
 2. Un caso no evaluable (sin ★) que hayas hecho y qué aprendiste de él (opcional, cuenta para la certificación).
+
+No realicé ningún caso no evaluable.

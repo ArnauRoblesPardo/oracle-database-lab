@@ -1,0 +1,135 @@
+== EVIDENCIA alumno=E055 hora=2026-12-06T16:03:46Z origen=t6/awr
+== EVIDENCIA contenedor=6ec1054a2ab4 dbid=1509902213 arranque=2026-12-06T15:51:08 scn=8332358
+          ADDM Report for Task 'T6_ADDM_119_120'
+          --------------------------------------
+
+Analysis Period
+---------------
+AWR snapshot range from 119 to 120.
+Time period starts at 2026-12-06 15:56:58
+Time period ends at 2026-12-06 15:58:59
+
+Analysis Target
+---------------
+Database 'FREE' with DB ID 3457782515.
+Database version 23.0.0.0.0.
+Analysis was requested for all instances, but ADDM analyzed instance FREE,
+numbered 1 and hosted at 6ec1054a2ab4.
+See the "Additional Information" section for more information on the requested
+instances.
+ADDM detected that the system is a PDB.
+
+Activity During the Analysis Period
+-----------------------------------
+Total database time was 319 seconds.
+The average number of active sessions was 2.64.
+ADDM analyzed 1 of the requested 1 instances.
+
+Summary of Findings
+-------------------
+   Description                      Active Sessions      Recommendations
+                                    Percent of Activity
+   -------------------------------  -------------------  ---------------
+1  Top SQL Statements               2.64 | 100           1
+2  Resource Manager CPU Throttling  .34 | 12.95          2
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+          Findings and Recommendations
+          ----------------------------
+
+Finding 1: Top SQL Statements
+Impact is 2.62 active sessions, 100% of total activity.
+-------------------------------------------------------
+SQL statements consuming significant database time were found. These
+statements offer a good opportunity for performance improvement.
+
+   Recommendation 1: SQL Tuning
+   Estimated benefit is 2.64 active sessions, 100% of total activity.
+   ------------------------------------------------------------------
+   Action
+      Run SQL Tuning Advisor on the SELECT statement with SQL_ID
+      "0dbx7196jdajy".
+      Related Object
+         SQL statement with SQL_ID 0dbx7196jdajy.
+         SELECT /*+ t6_cp_v1 */ COUNT(*), SUM(IMPORTE) FROM T6.PEDIDO WHERE
+         CODIGO_POSTAL = :B1
+   Rationale
+      The SQL spent 100% of its database time on CPU, I/O and Cluster waits.
+      This part of database time may be improved by the SQL Tuning Advisor.
+   Rationale
+      Database time for this SQL was divided as follows: 100% for SQL
+      execution, 0% for parsing, 0% for PL/SQL execution and 0% for Java
+      execution.
+   Rationale
+      SQL statement with SQL_ID "0dbx7196jdajy" was executed 6194 times and
+      had an average elapsed time of 0.043 seconds.
+   Rationale
+      Top level calls to execute the PL/SQL statement with SQL_ID
+      "4hyvggxmf6usw" are responsible for 100% of the database time spent on
+      the SELECT statement with SQL_ID "0dbx7196jdajy".
+      Related Object
+         SQL statement with SQL_ID 4hyvggxmf6usw.
+         DECLARE fin TIMESTAMP := SYSTIMESTAMP + NUMTODSINTERVAL(120,
+         'SECOND'); i PLS_INTEGER := 0;
+         BEGIN
+         DBMS_APPLICATION_INFO.SET_MODULE('tienda_web', 'C17_V1');
+         t6.app.etiqueta('C17_V1');
+         WHILE SYSTIMESTAMP < fin LOOP
+         t6.app.buscar_cp_v1(30001 + MOD(i * 37, 5000));
+         IF 0.005 > 0 THEN DBMS_SESSION.SLEEP(0.005); END IF;
+         i := i + 1;
+         IF MOD(i, 25) = 0 THEN COMMIT; END IF;
+         END LOOP;
+         COMMIT;
+         END;
+
+Finding 2: Resource Manager CPU Throttling
+Impact is .34 active sessions, 12.95% of total activity.
+--------------------------------------------------------
+CPU Resource Manager is enabled and database sessions were found waiting for
+CPU.
+
+   Recommendation 1: Database Configuration
+   Estimated benefit is .34 active sessions, 12.95% of total activity.
+   -------------------------------------------------------------------
+   Action
+      Session CPU consumption was throttled by the Oracle Resource Manager.
+      Consider revising the resource plan that was active during the analysis
+      period.
+
+   Recommendation 2: Database Configuration
+   Estimated benefit is .34 active sessions, 12.95% of total activity.
+   -------------------------------------------------------------------
+   Action
+      Consider increasing the CPU quota for this PDB. This action must be done
+      in the CDB root.
+
+   Symptoms That Led to the Finding:
+   ---------------------------------
+      Wait class "Scheduler" was consuming significant database time.
+      Impact is .34 active sessions, 12.95% of total activity.
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+          Additional Information
+          ----------------------
+
+Miscellaneous Information
+-------------------------
+Wait class "Application" was not consuming significant database time.
+Wait class "Commit" was not consuming significant database time.
+Wait class "Concurrency" was not consuming significant database time.
+Wait class "Configuration" was not consuming significant database time.
+CPU was not a bottleneck for the DB on this instance.
+Wait class "Network" was not consuming significant database time.
+Wait class "User I/O" was not consuming significant database time.
+Session connect and disconnect calls were not consuming significant database
+time.
+Hard parsing of SQL statements was not consuming significant database time.
+
+The database's maintenance windows were active during 100% of the analysis
+period.
+

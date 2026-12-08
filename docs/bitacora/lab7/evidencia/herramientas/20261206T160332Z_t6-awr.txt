@@ -1,0 +1,11 @@
+== EVIDENCIA alumno=E055 hora=2026-12-06T16:03:32Z origen=t6/awr
+== EVIDENCIA contenedor=6ec1054a2ab4 dbid=1509902213 arranque=2026-12-06T15:51:08 scn=8332309
+
+SQL_ID         PLAN_HASH       EJEC        SEG    MS_EJEC  GETS_EJEC TEXTO
+------------- ---------- ---------- ---------- ---------- ---------- ----------------------------------------
+4hyvggxmf6usw          0          3      296.5   98838.88   11516220 DECLARE fin TIMESTAMP := SYSTIMESTAMP +
+0dbx7196jdajy 2571571058       6194      268.2       43.3       5387 SELECT /*+ t6_cp_v1 */ COUNT(*), SUM(IMP
+b881wb311grva          0       5111         .7        .14          1 INSERT INTO T6.APP_LOG (ETQ, MS) VALUES
+b39m8n96gxk7c          0          4         .5     123.67       8428 call dbms_autotask_prvt.run_autotask ( :
+126301gzbmwcp 3154499069          1         .1     127.88       9728  select partition_name, rownum, partitio
+a8k4wgkxck0vs 3154499069          1         .1     104.08       7442  select partition_name, rownum, partitio

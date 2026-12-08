@@ -1,0 +1,32 @@
+== EVIDENCIA alumno=E055 hora=2026-12-05T19:46:12Z origen=t6/C03_entender
+== EVIDENCIA contenedor=6ec1054a2ab4 dbid=1509902213 arranque=2026-12-05T16:47:29 scn=7228506
+
+SYS@FREE> ALTER SESSION SET CONTAINER = FREEPDB1;
+
+Session altered.
+
+SYS@FREE> SET ECHO OFF
+== 1 · Lo que costó cada ficha (una consulta por clave primaria debería costar décimas de milisegundo) ==
+
+MODO       LLAMADAS   MS_TOTAL     CPU_MS MS_POR_FICHA
+-------- ---------- ---------- ---------- ------------
+LITERAL        5000       2910       2920         .582
+
+1 row selected.
+
+== 2 · Lo que ha dejado en la shared pool: un cursor por cada valor distinto ==
+
+  CURSORES EJECUCIONES KB_SHARED_POOL
+---------- ----------- --------------
+      3971        3971         106311
+
+1 row selected.
+
+SQL_ID        EXECUTIONS SQL_TEXT
+------------- ---------- ------------------------------------------------------------------------------------------
+ctcz4ksm5w02d          1 SELECT /* t6_ficha */ nombre, ciudad FROM t6.cliente WHERE id_cliente = 55797
+am175xgzuw02h          1 SELECT /* t6_ficha */ nombre, ciudad FROM t6.cliente WHERE id_cliente = 55353
+9w87nn59n405q          1 SELECT /* t6_ficha */ nombre, ciudad FROM t6.cliente WHERE id_cliente = 83917
+
+3 rows selected.
+

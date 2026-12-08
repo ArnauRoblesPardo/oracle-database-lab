@@ -1,0 +1,46 @@
+== EVIDENCIA alumno=E055 hora=2026-12-06T00:20:44Z origen=t6/estad
+== EVIDENCIA contenedor=6ec1054a2ab4 dbid=1509902213 arranque=2026-12-05T16:47:29 scn=7251736
+== 1 · Estadísticas de la tabla T6.PEDIDO ==
+
+TABLE_NAME           NUM_ROWS     BLOCKS AVG_ROW_LEN LAST_ANALYZED       STALE LOCKED
+------------------ ---------- ---------- ----------- ------------------- ----- ------
+PEDIDO                1000000       5881          36 2026-12-06 00:18:10 YES
+== 2 · Cambios desde la última recogida (DBA_TAB_MODIFICATIONS; obsoleta si pasan del 10 %) ==
+
+   INSERTS    UPDATES    DELETES TRU PCT_CAMBIO
+---------- ---------- ---------- --- ----------
+         0     135300          0 NO        13.5
+== 3 · Columnas: lo que sabe el optimizador de cada una ==
+
+COLUMN_NAME                    NUM_DISTINCT  NUM_NULLS   DENSITY    BUCKETS HISTOGRAM       LAST_ANALYZED
+------------------------------ ------------ ---------- --------- ---------- --------------- -------------------
+CANAL                                     3          0  0.333333          1 NONE            2026-12-06 00:18:10
+CODIGO_POSTAL                         11000          0  0.000091          1 NONE            2026-12-06 00:18:10
+ESTADO                                    4          0  0.250000          1 NONE            2026-12-06 00:18:10
+FECHA_PEDIDO                         998848          0  0.000001          1 NONE            2026-12-06 00:18:10
+ID_CLIENTE                           100816          0  0.000010          1 NONE            2026-12-06 00:18:10
+ID_PEDIDO                           1000000          0  0.000001          1 NONE            2026-12-06 00:18:10
+IMPORTE                              100672          0  0.000010          1 NONE            2026-12-06 00:18:10
+== 4 · Extensiones (grupos de columnas y expresiones) ==
+== 5 · Estadísticas PENDIENTES (recogidas con PUBLISH = FALSE, aún sin publicar) ==
+== 6 · Historial: versiones anteriores que se pueden restaurar ==
+
+CUANDO
+-------------------
+2026-12-06 00:18:11
+2026-12-05 18:50:19
+== 7 · Preferencias que usará la próxima recogida ==
+
+PREFERENCIA
+-------------
+VALOR
+----------------------------------------------------------------------------------------------------------------------------------
+PUBLISH
+TRUE
+
+METHOD_OPT
+FOR ALL COLUMNS SIZE 1
+
+STALE_PERCENT
+10
+

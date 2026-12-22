@@ -1,0 +1,7 @@
+== EVIDENCIA alumno=E055 hora=2026-12-22T16:28:40Z origen=t8/INC-802_verificar
+== EVIDENCIA contenedor=6ec1054a2ab4 dbid=1509902213 arranque=2026-12-22T15:38:11 scn=10471652
+== INC-802 · verificar · alumno E055 · semilla 55
+OK    Incidente INC-802 roto para E055 (semilla 55) el 2026-12-22 16:28 · cuentas 2110 y 2111
+FALLO ORA-00060 al repetir las dos transferencias cruzadas: hay '1', se esperaba '0'
+FALLO otros errores en el lote: hay '3', se esperaba '0'
+FALLO saldo de la cuenta 2110 (1000 - 10 + 20): hay '1020', se esperaba '1010'

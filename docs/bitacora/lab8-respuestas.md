@@ -1,3 +1,37 @@
+Cuenta 1:
+
+Antes de la caída tenía valor 1111. Se realizaba una operación de UPDATE sobre esta cuenta y estaba confirmada con un COMMIT.
+
+Cuenta 2:
+
+Antes de la caída tenía valor 2222. Se estaba realizando un UPDATE sobre ella, pero aún no estaba confirmado (no hay COMMIT).
+
+Tras la caída:
+
+- Cuenta 1 mantiene el valor 1111.
+
+- Cuenta 2 vuelve al valor inicial 1000.
+
+Razones:
+
+Cuenta 1 ha sobrevivido debido a la durabilidad. Al haber realizado un COMMIT, el LGWR ha escrito ese redo en disco. Así que Oracle puede recuperar ese cambio.
+
+En el caso de la cuenta 2 no estaba confirmada esa operación de update. Por lo tanto, Oracle realizó un rollback de dicha operación.
+
+Líneas del alert log que confirman esta situación:
+
+```text
+Shutting down Oracle instance (abort) (OS id: 18223).
+Instance terminated by USER, PID = 18223
+Crash Recovery excluding pdb 2 which was cleanly closed.
+Started redo application at
+Completed redo application of 0.21MB
+Completed crash recovery at
+```
+
+Además, tras la caída había 0 procesos PMON de la instancia en marcha.
+
+Evidencias: 20261222T153628Z_C12_provocar.txt, 20261222T153750Z_C12_diagnosticar.txt, 20261222T153818Z_C12_solucionar.txt, 20261222T153853Z_C12_validar.txt
 # Laboratorio 8 · Respuestas · E055
 
 <!--
@@ -237,19 +271,144 @@ Evidencias: 20261216T183905Z_C14_diagnosticar.txt, 20261216T183933Z_C14_solucion
 
 ## Parte C · C05 · ORA-01555
 1. Tamaño del undo, AUTOEXTENSIBLE, UNDO_RETENTION y a qué segundo falló el informe. ¿Qué dicen MAXQUERYLEN y SSOLDERRCNT de V$UNDOSTAT?
+
+Configuración inicial:
+
+Tablespace UNDO: UNDO_L8.
+
+Tamaño: 10MB.
+
+Autoextensible: NO.
+
+UNDO_RETENTION: 900 segs.
+
+Fallo del Reporte a los 20,29 segs luego de leer una fila. Error ORA-01555: snapshot too old.
+
+En el V$UNDOSTAT tenemos SSOLDERRCNT=1, lo cual significa que hubo un fallo ORA-01555 en el periodo que está siendo monitoreado por esta view. También tenemos MAXQUERYLEN=0: la franja de V$UNDOSTAT aún estaba abierta y el reporte terminó con error, por lo que su duración no llegó a registrarse, aunque la consulta sí duró unos 20 segundos.
+
+Posteriormente se realizó un ajuste aumentando el tamaño del UNDO hasta 200MB, habilitando el autoextensible y aumentando el tiempo de UNDO_RETENTION a 1.800 segs. Con esto finalizó correctamente el reporte procesando 200.000 filas.
+
+Evidencias: 20261222T150616Z_C05_provocar.txt, 20261222T150801Z_C05_entender.txt, 20261222T150934Z_C05_diagnosticar.txt, 20261222T151047Z_C05_solucionar.txt, 20261222T151145Z_C05_validar.txt
+
+
 2. ¿Quién sufre el error y quién lo provoca? ¿Por qué RETENTION GUARANTEE no es gratis?
+
+
+Recibe el error el LECTOR (Reporte) debido a que requiere acceder a una versión anterior de los datos cuyo UNDO Oracle ya reutilizó.
+
+Generadores de la presión sobre el UNDO son LOS ESCRITORES (en este caso los lotes de UPDATE). Al confirmar con frecuencia sus transacciones están permitiendo que el UNDO sea reutilizado antes de que el reporte termine de ejecutarse y leer toda la información requerida.
+
+Retention Guarantee:
+
+Protege al LECTOR (reporte), evitando que Oracle reutilice el UNDO necesario para la consulta. Esto hace que no aparezca el error mencionado. No es gratuito porque si se llena el UNDO, puede presentarse el error ORA-30036 en los escritores (generadores de UNDO), debido a que no hay espacio suficiente para seguir generando dicho tipo de información. Se trasladó el riesgo de presentar el error desde el LECTOR hacia los ESCRITORES.
+
+Evidencias: 20261222T150801Z_C05_entender.txt, 20261222T151259Z_C05_observar.txt
+
 
 ## Parte C · C06 · ORA-30036
 1. Bloques y MB de undo que necesitaba la carga (USED_UBLK) y tamaño del undo cuando falló.
+
+Se necesitaban 5.651 bloques de UNDO (44,1MB) para realizar esta carga masiva de 200.000 filas en una única transacción.
+
+En el momento del fallo, el tablespace 'UNDO_L8' disponía sólo de 10MB de espacio y estaba configurado con AUTOEXTENSIBLE=NO, por lo que no disponía del espacio suficiente y se generó el error ORA-30036 tras un tiempo de ejecución de 0,71 segundos. La retención estaba en NOGUARANTEE. Como esta carga era una sola transacción, la sentencia se deshizo entera y no quedó nada a medias.
+
+Una vez aumentamos el tamaño del UNDO hasta 200MB, activamos el Autoextend y configuramos un aumento de 50MB con un límite máximo de 2GB, finalmente pudo completarse correctamente actualizando esas 200.000 filas.
+
+Evidencias: 20261222T152240Z_C06_provocar.txt, 20261222T152635Z_C06_entender.txt, 20261222T152820Z_C06_diagnosticar.txt, 20261222T152914Z_C06_solucionar.txt, 20261222T153047Z_C06_validar.txt
+
 2. ¿Qué pasaría con la atomicidad si partieras la carga en lotes con COMMIT? ¿Cuándo lo aceptarías?
+
+Al hacer commits entre lotes, ya no sería una operación atómica. Si se produjera un error durante su ejecución, tendríamos algunos lotes confirmados y otros no. Por eso no podríamos revertir toda la operación con un único rollback.
+
+Además, al realizar estos commits con mayor frecuencia liberaremos más rápido el uso del Undo, pero esto puede suponer problemas para las consultas que estén corriendo durante ese tiempo y tengan necesidades de ver versiones pasadas de los datos. Estas consultas podrían fallar con ORA-01555.
+
+Estaría dispuesto a hacer esta carga en lotes en aquellos casos en los que pueda ser interrumpida y reiniciada o repetida sin generar ningún problema, y siempre que contara con puntos de control para conocer qué partes están realizadas correctamente. En situaciones donde no sea importante asegurar la atomicidad total (todos los cambios confirmados o ninguno), sí lo emplearía. Sin embargo, si fuera necesario preservar dicha atomicidad no lo haría.
+
+Evidencias: 20261222T152635Z_C06_entender.txt, 20261222T153245Z_C06_observar.txt
+
 
 ## Parte C · C12 · Recuperación de la instancia
 1. ¿Qué valores tenían las cuentas 1 y 2 tras la caída y por qué una sobrevive y la otra no? Copia las líneas del alert log que lo prueban.
+
+Cuenta 1:
+
+Antes de la caída tenía valor 1111. Se realizaba una operación de UPDATE sobre esta cuenta y estaba confirmada con un COMMIT.
+
+Cuenta 2:
+
+Antes de la caída tenía valor 2222. Se estaba realizando un UPDATE sobre ella, pero aún no estaba confirmado (no hay COMMIT).
+
+Tras la caída:
+
+- Cuenta 1 mantiene el valor 1111.
+
+- Cuenta 2 vuelve al valor inicial 1000.
+
+Razones:
+
+Cuenta 1 ha sobrevivido debido a la durabilidad. Al haber realizado un COMMIT, el LGWR ha escrito ese redo en disco. Así que Oracle puede recuperar ese cambio.
+
+En el caso de la cuenta 2 no estaba confirmada esa operación de update. Por lo tanto, Oracle realizó un rollback de dicha operación.
+
+Líneas del alert log que confirman esta situación:
+
+```text
+Shutting down Oracle instance (abort) (OS id: 18223).
+Instance terminated by USER, PID = 18223
+Crash Recovery excluding pdb 2 which was cleanly closed.
+Started redo application at
+Completed redo application of 0.21MB
+Completed crash recovery at
+```
+
+Además, tras la caída había 0 procesos PMON de la instancia en marcha.
+
+Evidencias: 20261222T153628Z_C12_provocar.txt, 20261222T153750Z_C12_diagnosticar.txt, 20261222T153818Z_C12_solucionar.txt, 20261222T153853Z_C12_validar.txt
+
+
 2. ¿Qué parte hace el roll forward (redo) y qué parte el rollback (undo)? ¿Por qué no hubo que restaurar nada?
+
+Roll Forward (Redo): Aplica nuevamente todos los cambios incluidos en el redo log, tanto los confirmados como los no confirmados. Esto permite recuperar todas las operaciones que estuvieran confirmadas (con COMMIT) antes de la caída del sistema. Es el motivo por el cual la cuenta 1 mantiene su valor 1111. Después de esta fase se abre la base.
+
+Roll Back (Undo): Deshace aquellas operaciones que no habían sido confirmadas (sin COMMIT) en el momento de la caída. En este caso, la cuenta 2 volvió a tener su valor inicial (1000), ya que no se había hecho COMMIT del cambio a 2222.
+
+No fue necesario hacer ninguna restauración porque no se ha producido ninguna pérdida de archivos de la BD: solo se perdió la instancia (memoria y procesos), y la recuperación la hizo SMON automáticamente con los redo en línea y el undo.
+
+Evidencias: 20261222T153818Z_C12_solucionar.txt, 20261222T153929Z_C12_observar.txt
+
 
 ## Parte C · C15 · Flashback, undo temporal y cambio de undo
 1. SCN anotado, filas de la cuenta 77 antes del borrado, después y recuperadas con AS OF SCN. ¿Hasta cuándo habrías podido recuperarlas?
+
+SCN registrado: 10466643.
+
+Hora: 15:43.
+
+Cuenta 77 antes de realizar el DELETE: 20 registros.
+
+Después de realizar el DELETE (20 registros) y confirmarlo (COMMIT), en esta cuenta hay 0 registros.
+
+Usando AS OF SCN 10466643 pudo realizarse una consulta para recuperar esos 20 registros utilizando INSERT ... AS OF SCN. Se validó que se han recuperado correctamente estos 20 registros.
+
+¿Hasta cuándo podría hacerse esa recuperación? Hasta que Oracle mantenga la información correspondiente en el UNDO para poder generar dicha recuperación. Tenemos configurado UNDO_RETENTION=900 segundos pero debido a que tenemos NOGUARANTEE no está garantizada. En mi caso pude recuperar estos datos aproximadamente 28 minutos después del borrado dado que aún no se había reutilizado el espacio UNDO. Si se hubiera producido ese reuso, aparecería el error ORA-01555. Sólo con RETENTION GUARANTEE estaría garantizada esa recuperación, aunque correría el riesgo de que se produjera falta de espacio en UNDO (ORA-30036) al realizar algunas operaciones de escritura.
+
+Evidencias: 20261222T154334Z_C15_provocar.txt, 20261222T160610Z_C15_entender.txt, 20261222T160702Z_C15_diagnosticar.txt, 20261222T161135Z_C15_solucionar.txt, 20261222T161352Z_C15_validar.txt, 20261222T161416Z_C15_observar.txt
+
 2. Redo generado por la carga en la tabla temporal con TEMP_UNDO_ENABLED = FALSE y = TRUE. Al cambiar UNDO_TABLESPACE, ¿qué estado tenían los segmentos del undo antiguo y del nuevo?
+
+Con TEMP_UNDO_ENABLED = FALSE se ha generado un redo de 124.776 bytes al cargar 20.000 filas en la tabla temporal.
+
+Con TEMP_UNDO_ENABLED = TRUE sólo hemos generado 280 bytes de redo. Esto muestra cómo, al guardar el undo de las tablas temporales en el tablespace temporal (TEMP) en lugar de en el tablespace de undo, podemos reducir notablemente la generación de redo.
+
+Al modificar el UNDO_TABLESPACE de UNDOTBS1 a UNDO_L8B:
+
+- El antiguo UNDO (UNDOTBS1): se encuentra en estado OFFLINE y tiene 10 Segmentos.
+
+- El nuevo UNDO (UNDO_L8B): se encuentra en estado ONLINE y tiene 10 Segmentos.
+
+En mi caso el antiguo UNDO pasa directamente a OFFLINE porque no tenía transacciones activas. Si tuviera transacciones activas pasaría a un estado PENDING OFFLINE hasta que finalizaran estas transacciones.
+
+Evidencias: 20261222T160702Z_C15_diagnosticar.txt, 20261222T161416Z_C15_observar.txt
 
 ## Parte D · Incidente 1 · INC-8NN
 - **Síntoma (con números):**

@@ -1,0 +1,5 @@
+== EVIDENCIA alumno=E055 hora=2026-12-22T16:28:34Z origen=t8/INC-802_romper
+== EVIDENCIA contenedor=6ec1054a2ab4 dbid=1509902213 arranque=2026-12-22T15:38:11 scn=10471623
+== INC-802 · romper · alumno E055 · semilla 55
+  6.1  L1  | ORA-00060: deadlock detected while waiting for resource
+Roto: el lote nocturno (U8.TRANSFERIR_LOTE) ha fallado con las cuentas 2110 y 2111. Mira el alert log.

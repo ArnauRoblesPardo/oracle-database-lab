@@ -410,21 +410,66 @@ En mi caso el antiguo UNDO pasa directamente a OFFLINE porque no tenía transacc
 
 Evidencias: 20261222T160702Z_C15_diagnosticar.txt, 20261222T161416Z_C15_observar.txt
 
-## Parte D · Incidente 1 · INC-8NN
+## Parte D · Incidente 1 · INC-802
 - **Síntoma (con números):**
+ Al realizar una transferencia entre las cuentas 2110 y 2111 (Lote U8.TRANSFERIR_LOTE) se presentó el error ORA-00060 a las 16:28:34. En la primera verificación (16:28:40) se obtuvo 1 error ORA-00060 y 3 errores más, y el saldo de la cuenta 2110 quedó en 1020 cuando debía ser 1010 (1000 - 10 + 20). Evidencias: 20261222T162834Z_INC-802_romper.txt, 20261222T162840Z_INC-802_verificar.txt
 - **Pasos del PB-8 seguidos (herramientas y vistas):**
+ Paso 0: el síntoma ORA-00060 lleva al apartado B. 1) Se utilizó el comando t8 alert 30 ORA-00060 para encontrar las trazas del interbloqueo (FREE_ora_21131.trc y FREE_ora_21218.trc). 2) Se usó el comando t8 interbloqueo para conocer las sesiones involucradas y el tipo de bloqueo TX: la sesión 217 tenía una fila y esperaba la de la sesión 18, y la sesión 18 al revés. 3) Consultamos DBA_SOURCE para ver el código del procedimiento.
 - **Causa raíz:**
+ En este procedimiento se está bloqueando p_origen primero y luego p_destino dos segundos después. Al tener transferencias entre 2110 y 2111 y viceversa se van a bloquear las mismas cuentas pero en orden inverso, creándose así un ciclo de espera entre ambos procesos que genera el interbloqueo.
 - **Arreglo aplicado (órdenes exactas) y por qué ese:**
-- **Verificación (archivo de evidencia con todo OK):**
-- **Prevención (qué evitaría que se repita) y qué precio aceptas:**
+ Se modificó el procedimiento incluyendo un cursor ORDER BY id_cuenta FOR UPDATE:
 
-## Parte D · Incidente 2 · INC-8NN
-- **Síntoma (con números):**
-- **Pasos del PB-8 seguidos (herramientas y vistas):**
-- **Causa raíz:**
-- **Arreglo aplicado (órdenes exactas) y por qué ese:**
+  ```sql
+  CREATE OR REPLACE PROCEDURE u8.transferir_lote (p_origen NUMBER, p_destino NUMBER, p_importe NUMBER) AS
+    CURSOR c IS SELECT id_cuenta FROM u8.cuenta
+                WHERE id_cuenta IN (p_origen, p_destino) ORDER BY id_cuenta FOR UPDATE;
+  BEGIN
+    FOR r IN c LOOP NULL; END LOOP;
+    UPDATE u8.cuenta SET saldo = saldo - p_importe WHERE id_cuenta = p_origen;
+    DBMS_SESSION.SLEEP(2);   -- el resto del trabajo del lote
+    UPDATE u8.cuenta SET saldo = saldo + p_importe WHERE id_cuenta = p_destino;
+    COMMIT;
+  END;
+  /
+  ```
+
+  De esta forma todas las veces que se ejecute este procedimiento se van a bloquear las cuentas en el mismo orden, evitando así el ciclo de espera que causaba el interbloqueo.
 - **Verificación (archivo de evidencia con todo OK):**
+ Archivo de evidencia: 20261222T163916Z_INC-802_verificar.txt. Resultado: 4 OK (0 ORA-00060, 0 errores más y la cuenta 2110 = 1010).
 - **Prevención (qué evitaría que se repita) y qué precio aceptas:**
+ Definir como política que cualquier procedimiento que realice bloqueo de múltiples filas debe hacerlo siempre en un determinado orden (por ejemplo ordenado por id_cuenta). Esto tendrá como consecuencia que algunas transferencias cruzadas deberán esperar algunos segundos y disminuirá un poco la concurrencia. Sin embargo evitará el interbloqueo y los errores ORA-00060. Costo: algunas transferencias cruzadas tendrán que esperar algunos segundos a que la otra termine y libere las cuentas.
+
+## Parte D · Incidente 2 · INC-804
+- **Síntoma (con números):**
+ Durante la ejecución de los informes de cierre, con los lotes de movimientos en marcha, estos fallaban con el error ORA-01555 (INFORME FALLIDO tras 1 filas a los 20,7 segundos, rollback segment 14 "_SYSSMU14_3057460527$") debido a que el espacio UNDO no mantenía la información antigua de los datos durante un periodo suficientemente largo. Los tiempos de ejecución de los reportes eran de hasta 35 minutos (2.100 segundos). La primera verificación dio 3 FALLO: el informe falla con ORA-01555, UNDO_RETENTION = 300 s y el undo no es AUTOEXTENSIBLE. Evidencias: 20261222T165026Z_INC-804_romper.txt, 20261222T165047Z_INC-804_verificar.txt
+- **Pasos del PB-8 seguidos (herramientas y vistas):**
+ Paso 0: el síntoma ORA-01555 lleva al apartado E. Con t8 undo se evaluó la configuración del espacio UNDO en la PDB (parámetros undo_tablespace y undo_retention), el tablespace UNDO_L8 (tamaño, AUTOEXTENSIBLE y retención) y el estado de sus extensiones (DBA_UNDO_EXTENTS). Se consultó V$UNDOSTAT para obtener más detalles (ORA_01555 = 1 en la franja 16:48-16:51, retención ajustada de 26 segundos). Con t8 parametros se comparó UNDO_RETENTION con la duración de los informes.
+- **Causa raíz:**
+ La PDB está utilizando el tablespace UNDO_L8. Este tiene una configuración fija (solo 10MB), no está habilitada la auto extensión (AUTOEXTENSIBLE=NO, MAX_MB=0). Está configurado con NOGUARANTEE. Además, el parámetro undo_retention está establecido en 300 segundos (5 minutos), pero los reportes requieren aproximadamente 35 minutos. En este caso, los lotes de escritura están reutilizando muy rápidamente el espacio UNDO (la retención ajustada que calcula Oracle es de solo ~26 segundos) y están sobrescribiendo esa información que requieren los reportes para generar el resultado correcto.
+- **Arreglo aplicado (órdenes exactas) y por qué ese:**
+ Se ejecutaron las dos órdenes siguientes:
+
+  ```sql
+  DECLARE v VARCHAR2(400);
+  BEGIN
+    FOR f IN (SELECT file_name FROM dba_data_files WHERE tablespace_name = 'UNDO_L8') LOOP
+      v := 'ALTER DATABASE DATAFILE ''' || f.file_name || ''' RESIZE 200M';
+      EXECUTE IMMEDIATE v; DBMS_OUTPUT.PUT_LINE(v);
+      v := 'ALTER DATABASE DATAFILE ''' || f.file_name || ''' AUTOEXTEND ON NEXT 50M MAXSIZE 2G';
+      EXECUTE IMMEDIATE v; DBMS_OUTPUT.PUT_LINE(v);
+    END LOOP;
+  END;
+  /
+
+  ALTER SYSTEM SET undo_retention = 2400;
+  ```
+
+  Se aumentó el tamaño del UNDO a 200 MB, se activó la autoextensión con incrementos de 50 MB y un máximo de 2 GB, y se elevó undo_retention a 2.400 segundos, que deja margen sobre los 2.100 segundos de los informes. Era necesario corregir tanto la falta de espacio como la retención insuficiente: con un undo fijo, la retención es solo un objetivo (NOGUARANTEE), y con espacio pero 300 segundos de retención el informe seguiría fallando. No se utilizó RETENTION GUARANTEE para evitar que los escritores pudieran quedarse sin espacio y recibir ORA-30036.
+- **Verificación (archivo de evidencia con todo OK):** 
+20261222T170558Z_INC-804_verificar.txt: resultado 4 OK. El informe terminó correctamente con 200.000 filas, UNDO_RETENTION = 2400 y AUTOEXTENSIBLE = 1.
+- **Prevención (qué evitaría que se repita) y qué precio aceptas:**
+ Considerar el tiempo de ejecución de los informes y la cantidad de escrituras concurrentes para dimensionar correctamente el espacio UNDO. Habilitar la auto-extensión con un valor adecuado. Configurar el valor de undo_retention considerando el tipo de consultas que puedan requerir un tiempo prolongado de ejecución. Monitorear periódicamente el contenido de V$UNDOSTAT para detectar posibles errores ORA-01555 y una excesiva reutilización del UNDO. Costo: Mayor uso del almacenamiento. Si se usa RETENTION GUARANTEE existe el riesgo de fallo de las escrituras por falta de espacio UNDO.
 
 ## Parte E · Reflexión
 1. De los once casos ★, ¿cuál se parece más a algo que hayas visto en una aplicación real o en tus prácticas? ¿Qué harías distinto ahora?

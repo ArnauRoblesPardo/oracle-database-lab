@@ -473,4 +473,9 @@ Evidencias: 20261222T160702Z_C15_diagnosticar.txt, 20261222T161416Z_C15_observar
 
 ## Parte E · Reflexión
 1. De los once casos ★, ¿cuál se parece más a algo que hayas visto en una aplicación real o en tus prácticas? ¿Qué harías distinto ahora?
+
+Es el caso C02 (y el incidente INC-802 que preparaba). En este caso podemos tener varios usuarios realizando operaciones concurrentes sobre los mismos datos de la aplicación. Esto podría llevar a situaciones de conflicto entre estos usuarios cuando realizan operaciones tales como modificaciones o transferencias de información sobre las mismas cuentas. En este caso yo tomaría más en cuenta el tema de la concurrencia. Además definiría un determinado orden de bloqueo de las filas para evitar posibles interbloqueos entre los usuarios. También debería verificar cómo funciona la aplicación cuando hay múltiples sesiones abiertas al mismo tiempo. Esto debería hacerse antes de considerar finalizada la aplicación.
+
 2. Un caso sin ★ (C07, C08, C10 o C11) que hayas hecho y qué aprendiste de él (opcional, cuenta para la certificación).
+
+No realizado.
